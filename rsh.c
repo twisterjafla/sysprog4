@@ -63,7 +63,7 @@ void* messageListener(void *arg) {
 		if (read(server,&req,sizeof(struct message))!=sizeof(struct message)) {
 			continue;
 		}
-		printf("%s: %s\n",req.source,req.msg);
+		printf("Incoming message from%s: %s\n",req.source,req.msg);
 	}
 
 
