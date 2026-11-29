@@ -1,0 +1,6 @@
+server
+rsh
+user1
+user2
+serverFIFO
+.nfs*

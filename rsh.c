@@ -32,12 +32,15 @@ void sendmsg (char *user, char *target, char *msg) {
 	// by creating the message structure and writing it to server's FIFO
 
 
-
-
-
-
-
-
+	int server = open("serverFIFO",O_WRONLY);
+	struct message req;
+	strcpy(req.msg,msg);
+	strcpy(req.source, user);
+	strcpy(req.target, target);
+	
+	write(server,&req,sizeof(struct message));	
+	//printf("Message %s sent", msg);
+	close(server);
 }
 
 void* messageListener(void *arg) {
@@ -48,9 +51,20 @@ void* messageListener(void *arg) {
 	// following format
 	// Incoming message from [source]: [message]
 	// put an end of line at the end of the message
+	printf("startup\n");
+	printf("name %s\n", (char*)arg);
 
 
+	int server = open(arg,O_RDONLY);
 
+	struct message req;
+
+	while (1){
+		if (read(server,&req,sizeof(struct message))!=sizeof(struct message)) {
+			continue;
+		}
+		printf("%s: %s\n",req.source,req.msg);
+	}
 
 
 
@@ -85,114 +99,146 @@ int main(int argc, char **argv) {
 
     // TODO:
     // create the message listener thread
-
+	pthread_t listenerID;
+	pthread_create(&listenerID, NULL, messageListener, uName);
 
 
 
 
     while (1) {
 
-	fprintf(stderr,"rsh>");
+		fprintf(stderr,"rsh>");
 
-	if (fgets(line,256,stdin)==NULL) continue;
+		if (fgets(line,256,stdin)==NULL) continue;
 
-	if (strcmp(line,"\n")==0) continue;
+		if (strcmp(line,"\n")==0) continue;
 
-	line[strlen(line)-1]='\0';
+		line[strlen(line)-1]='\0';
 
-	char cmd[256];
-	char line2[256];
-	strcpy(line2,line);
-	strcpy(cmd,strtok(line," "));
+		char cmd[256];
+		char line2[256];
+		strcpy(line2,line);
+		strcpy(cmd,strtok(line," "));
 
-	if (!isAllowed(cmd)) {
-		printf("NOT ALLOWED!\n");
-		continue;
-	}
-
-	if (strcmp(cmd,"sendmsg")==0) {
-		// TODO: Create the target user and
-		// the message string and call the sendmsg function
-
-		// NOTE: The message itself can contain spaces
-		// If the user types: "sendmsg user1 hello there"
-		// target should be "user1" 
-		// and the message should be "hello there"
-
-		// if no argument is specified, you should print the following
-		// printf("sendmsg: you have to specify target user\n");
-		// if no message is specified, you should print the followingA
- 		// printf("sendmsg: you have to enter a message\n");
-
-
-
-
-
-
-
-
-
-
-		continue;
-	}
-
-	if (strcmp(cmd,"exit")==0) break;
-
-	if (strcmp(cmd,"cd")==0) {
-		char *targetDir=strtok(NULL," ");
-		if (strtok(NULL," ")!=NULL) {
-			printf("-rsh: cd: too many arguments\n");
+		if (!isAllowed(cmd)) {
+			printf("NOT ALLOWED!\n");
+			continue;
 		}
-		else {
-			chdir(targetDir);
+
+		if (strcmp(cmd,"sendmsg")==0) {
+			// TODO: Create the target user and
+			// the message string and call the sendmsg function
+
+			// NOTE: The message itself can contain spaces
+			// If the user types: "sendmsg user1 hello there"
+			// target should be "user1" 
+			// and the message should be "hello there"
+
+			// if no argument is specified, you should print the following
+			// printf("sendmsg: you have to specify target user\n");
+			// if no message is specified, you should print the followingA
+			// printf("sendmsg: you have to enter a message\n");
+			char* target; 
+			char* msg;
+
+			int spaces = 0;
+			int charCount=0;
+
+			char failed=0;
+			while (spaces<2){
+				if (line2[charCount]=='\0'){
+
+					if (spaces==1){
+						printf("sendmsg: you have to enter a message\n");
+					}
+					else{
+						printf("sendmsg: you have to specify target user\n");
+					}
+					failed=1;
+					break;
+				}
+				//printf("char:%c, spaces:%d\n",line2[charCount], spaces);
+				if (line2[charCount]==' '){
+					
+					spaces++;
+					if (spaces==1){
+						target = line2 + charCount + 1;
+					}
+
+					if (spaces==2){
+						msg = line2 + charCount + 1;
+						line2[charCount]='\0';
+						//printf("message: %s\n", msg);
+					}
+				}
+				charCount++;
+
+			}
+
+			if (!failed){
+				//printf("uName:%s   target:%s    msg:%s \n", uName, target, msg);
+				sendmsg(uName, target, msg);
+			}
+			continue;
 		}
-		continue;
-	}
 
-	if (strcmp(cmd,"help")==0) {
-		printf("The allowed commands are:\n");
-		for (int i=0;i<N;i++) {
-			printf("%d: %s\n",i+1,allowed[i]);
+		if (strcmp(cmd,"exit")==0) break;
+
+		if (strcmp(cmd,"cd")==0) {
+			char *targetDir=strtok(NULL," ");
+			if (strtok(NULL," ")!=NULL) {
+				printf("-rsh: cd: too many arguments\n");
+			}
+			else {
+				chdir(targetDir);
+			}
+			continue;
 		}
-		continue;
-	}
 
-	cargv = (char**)malloc(sizeof(char*));
-	cargv[0] = (char *)malloc(strlen(cmd)+1);
-	path = (char *)malloc(9+strlen(cmd)+1);
-	strcpy(path,cmd);
-	strcpy(cargv[0],cmd);
+		if (strcmp(cmd,"help")==0) {
+			printf("The allowed commands are:\n");
+			for (int i=0;i<N;i++) {
+				printf("%d: %s\n",i+1,allowed[i]);
+			}
+			continue;
+		}
 
-	char *attrToken = strtok(line2," "); /* skip cargv[0] which is completed already */
-	attrToken = strtok(NULL, " ");
-	int n = 1;
-	while (attrToken!=NULL) {
-		n++;
-		cargv = (char**)realloc(cargv,sizeof(char*)*n);
-		cargv[n-1] = (char *)malloc(strlen(attrToken)+1);
-		strcpy(cargv[n-1],attrToken);
+		cargv = (char**)malloc(sizeof(char*));
+		cargv[0] = (char *)malloc(strlen(cmd)+1);
+		path = (char *)malloc(9+strlen(cmd)+1);
+		strcpy(path,cmd);
+		strcpy(cargv[0],cmd);
+
+		char *attrToken = strtok(line2," "); /* skip cargv[0] which is completed already */
 		attrToken = strtok(NULL, " ");
-	}
-	cargv = (char**)realloc(cargv,sizeof(char*)*(n+1));
-	cargv[n] = NULL;
+		int n = 1;
+		while (attrToken!=NULL) {
+			n++;
+			cargv = (char**)realloc(cargv,sizeof(char*)*n);
+			cargv[n-1] = (char *)malloc(strlen(attrToken)+1);
+			strcpy(cargv[n-1],attrToken);
+			attrToken = strtok(NULL, " ");
+		}
+		cargv = (char**)realloc(cargv,sizeof(char*)*(n+1));
+		cargv[n] = NULL;
 
-	// Initialize spawn attributes
-	posix_spawnattr_init(&attr);
+		// Initialize spawn attributes
+		posix_spawnattr_init(&attr);
 
-	// Spawn a new process
-	if (posix_spawnp(&pid, path, NULL, &attr, cargv, environ) != 0) {
-		perror("spawn failed");
-		exit(EXIT_FAILURE);
-	}
+		// Spawn a new process
+		if (posix_spawnp(&pid, path, NULL, &attr, cargv, environ) != 0) {
+			perror("spawn failed");
+			exit(EXIT_FAILURE);
+		}
 
-	// Wait for the spawned process to terminate
-	if (waitpid(pid, &status, 0) == -1) {
-		perror("waitpid failed");
-		exit(EXIT_FAILURE);
-	}
+		// Wait for the spawned process to terminate
+		if (waitpid(pid, &status, 0) == -1) {
+			perror("waitpid failed");
+			exit(EXIT_FAILURE);
+		}
 
-	// Destroy spawn attributes
-	posix_spawnattr_destroy(&attr);
+		// Destroy spawn attributes
+		posix_spawnattr_destroy(&attr);
 
     }
     return 0;
