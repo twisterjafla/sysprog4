@@ -51,8 +51,8 @@ void* messageListener(void *arg) {
 	// following format
 	// Incoming message from [source]: [message]
 	// put an end of line at the end of the message
-	printf("startup\n");
-	printf("name %s\n", (char*)arg);
+	// printf("startup\n");
+	// printf("name %s\n", (char*)arg);
 
 
 	int server = open(arg,O_RDONLY);
